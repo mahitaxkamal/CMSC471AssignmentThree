@@ -30,11 +30,16 @@
   <p>Two graduates with the same degree level can face very different odds depending on what they studied. Some majors lead almost directly to a job in their field, while others leave graduates searching longer or working roles that don't require a degree.</p>
   <p>Each dot below is a college major, plotted by its unemployment rate and its underemployment rate, and sized by early-career wage. Select filters to focus on certain fields, and click a major to pin it and compare it side by side with others.</p>
 
-  <!-- scatterplot stuff could go here -->
+  <div id="sectorToggle"></div>
+  <div id="scatter"></div>
+  <div id="sectorKey"></div>
+  <p class="note">Dot size = early-career median wage. Click a dot to pin it; click again to unpin. Dashed lines show the all-majors average.</p>
+  <div id="pinnedList"></div>
 
   <p>Looking at only two rates leaves out part of the picture. A major with higher unemployment might also pay more, or lead to graduate school more often. The star plot compares each pinned major across unemployment, underemployment, early-career wage, mid-career wage, and share with a graduate degree.</p>
 
-  <!-- star plot could go here or maybe text could be rearranged  -->
+  <div id="starPlot"></div>
+  <p class="note">Each axis runs from 0 to the highest value among all majors. For unemployment and underemployment, farther out means worse; for the wage and graduate-degree axes, farther out means higher. Hover a shape to highlight it, or a vertex for exact values.</p>
 
 <!--part 3 code-->
   <h2>Where's your best fit?</h2>

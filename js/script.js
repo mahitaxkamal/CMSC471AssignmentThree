@@ -26,7 +26,7 @@ const recessions = [
     { id: '1990', name: 'Early 1990s Recession', start: new Date(1990, 7, 1), end: new Date(1991, 3, 1) },
     { id: 'dot', name: 'Dot-com Recession', start: new Date(2001, 2, 1), end: new Date(2001, 10, 1) },
     { id: 'gfc', name: 'Great Recession', start: new Date(2007, 11, 1), end: new Date(2009, 5, 1) },
-    { id: 'covid', name: 'COVID-19', start: new Date(2020, 1, 1), end: new Date(2020, 3, 1) }
+    { id: 'covid', name: 'COVID-19', start: new Date(2020, 1, 1), end: new Date(2022, 1, 1) }
 ]
 
 // Create SVG (layers are added in the order they should be stacked)
@@ -242,4 +242,370 @@ function updateCaption() {
         .text(`Since 1990, recent grads have averaged ${Math.abs(gap).toFixed(1)} percentage points ${gap > 0 ? 'above' : 'below'} all college grads in ${word}.`)
 }
 
-window.addEventListener('load', init);
+// color key for the scatterplot: one swatch per sector
+function buildSectorKey() {
+    d3.select('#sectorKey').selectAll('span.key-item')
+        .data(sectorNames)
+        .join('span')
+        .attr('class', 'key-item')
+        .html(d => `<span class="key-swatch" style="background:${sectorColor(d)}"></span>${d}`)
+}
+
+/* ============================================================
+   PART 2: Majors scatterplot
+   ============================================================ */
+
+const scMargin = { top: 20, right: 30, bottom: 50, left: 60 }
+const scW = 960 - scMargin.left - scMargin.right
+const scH = 520 - scMargin.top - scMargin.bottom
+
+// semantic grouping of majors
+const sectorMap = {
+    'Engineering & Computing': ['Architecture', 'Information Systems & Management', 'Computer Science',
+        'General Engineering', 'Aerospace Engineering', 'Chemical Engineering', 'Civil Engineering',
+        'Computer Engineering', 'Electrical Engineering', 'Industrial Engineering', 'Mechanical Engineering',
+        'Miscellaneous Engineering', 'Construction Services', 'Engineering Technologies', 'Miscellaneous Technologies'],
+    'Natural Sciences & Math': ['Agriculture', 'Animal and Plant Sciences', 'Environmental Studies', 'Biology',
+        'Biochemistry', 'Miscellaneous Biological Science', 'Mathematics', 'Chemistry', 'Earth Sciences',
+        'Physics', 'Miscellaneous Physical Sciences'],
+    'Health': ['Nutrition Sciences', 'Health Services', 'Medical Technicians', 'Nursing', 'Pharmacy', 'Treatment Therapy'],
+    'Business': ['Leisure and Hospitality', 'General Business', 'Accounting', 'Business Management',
+        'Business Analytics', 'Marketing', 'Finance'],
+    'Social Sciences & Policy': ['Ethnic Studies', 'Psychology', 'Criminal Justice', 'Public Policy and Law',
+        'Social Services', 'Anthropology', 'Economics', 'Geography', 'Political Science', 'Sociology',
+        'General Social Sciences', 'International Affairs'],
+    'Humanities': ['Foreign Language', 'English Language', 'Liberal Arts', 'Interdisciplinary Studies',
+        'Philosophy', 'Theology and Religion', 'Art History', 'History'],
+    'Arts & Communications': ['Communications', 'Journalism', 'Mass Media', 'Advertising and Public Relations',
+        'Fine Arts', 'Performing Arts', 'Commercial Art & Graphic Design'],
+    'Education': ['General Education', 'Early Childhood Education', 'Elementary Education', 'Secondary Education',
+        'Special Education', 'Miscellaneous Education', 'Family and Consumer Sciences']
+}
+const sectorNames = Object.keys(sectorMap)
+const sectorOf = {}
+sectorNames.forEach(s => sectorMap[s].forEach(mj => (sectorOf[mj] = s)))
+
+const sectorColor = d3.scaleOrdinal(sectorNames,
+    ['#8fa8ff', '#7fd8b0', '#ff9b8a', '#ffd27a', '#c9a6ff', '#7cd3e8', '#ff8fc4', '#c3c7dc'])
+
+const activeSectors = new Set(sectorNames)  // sectors currently shown
+const pinnedMajors = new Set()              // pinned major names
+let majorData = [], majorOverall
+let scX, scY, scR, scSvg
+
+function initScatter() {
+    scSvg = d3.select('#scatter')
+        .append('svg')
+        .attr('viewBox', `0 0 ${scW + scMargin.left + scMargin.right} ${scH + scMargin.top + scMargin.bottom}`)
+        .append('g')
+        .attr('transform', `translate(${scMargin.left},${scMargin.top})`)
+
+    scX = d3.scaleLinear().range([0, scW])
+    scY = d3.scaleLinear().range([scH, 0])
+    scR = d3.scaleSqrt().range([4, 16])  // sqrt so area, not radius, tracks wage
+
+    // layers, in stacking order
+    scSvg.append('g').attr('class', 'grid')
+    scSvg.append('g').attr('class', 'axis x-axis').attr('transform', `translate(0,${scH})`)
+    scSvg.append('g').attr('class', 'axis y-axis')
+    scSvg.append('g').attr('class', 'refs')
+    scSvg.append('g').attr('class', 'dots')
+    scSvg.append('g').attr('class', 'pin-labels')
+    scSvg.append('text').attr('class', 'x-label')
+        .attr('x', scW / 2).attr('y', scH + 42).attr('text-anchor', 'middle')
+        .text('Unemployment rate (%)')
+    scSvg.append('text').attr('class', 'y-label').attr('transform', 'rotate(-90)')
+        .attr('x', -scH / 2).attr('y', -scMargin.left + 14).attr('text-anchor', 'middle')
+        .text('Underemployment rate (%)')
+    d3.csv('./data/outcomes_by_major.csv', d => ({
+        major: d.Major,
+        unemp: +d['Unemployment Rate'],
+        underemp: +d['Underemployment Rate'],
+        early: +d['Median Wage Early Career'].replace(/,/g, ''),
+        mid: +d['Median Wage Mid-Career'].replace(/,/g, ''),
+        grad: +d['Share with Graduate Degree'],
+        sector: sectorOf[d.Major]
+    }))
+    .then(rows => {
+        majorOverall = rows.find(d => d.major === 'Overall')
+        majorData = rows.filter(d => d.major !== 'Overall')
+        majorData.filter(d => !d.sector).forEach(d => console.warn('No sector for', d.major))
+
+        scX.domain([0, d3.max(majorData, d => d.unemp) * 1.1]).nice()
+        scY.domain([0, d3.max(majorData, d => d.underemp) * 1.1]).nice()
+        scR.domain(d3.extent(majorData, d => d.early))
+
+        drawScatterAxes()
+        drawScatterRefs()
+        drawScatterDots()
+        setupSectorFilter()
+        updatePinned()
+    })
+    .catch(error => console.error('Error loading majors:', error))
+}
+
+function drawScatterAxes() {
+    scSvg.select('.x-axis').call(d3.axisBottom(scX).ticks(8).tickFormat(d => d + '%'))
+    scSvg.select('.y-axis').call(d3.axisLeft(scY).ticks(6).tickFormat(d => d + '%'))
+    scSvg.select('.grid').call(d3.axisLeft(scY).ticks(6).tickSize(-scW).tickFormat(''))
+}
+
+// dashed lines for the all-majors average
+function drawScatterRefs() {
+    const g = scSvg.select('.refs')
+    g.append('line').attr('class', 'ref')
+        .attr('x1', scX(majorOverall.unemp)).attr('x2', scX(majorOverall.unemp))
+        .attr('y1', 0).attr('y2', scH)
+    g.append('line').attr('class', 'ref')
+        .attr('x1', 0).attr('x2', scW)
+        .attr('y1', scY(majorOverall.underemp)).attr('y2', scY(majorOverall.underemp))
+    g.append('text').attr('class', 'ref-label')
+        .attr('x', scX(majorOverall.unemp) + 4).attr('y', 10)
+        .text('All majors: ' + majorOverall.unemp + '%')
+    g.append('text').attr('class', 'ref-label')
+        .attr('x', scW).attr('y', scY(majorOverall.underemp) - 5).attr('text-anchor', 'end')
+        .text('All majors: ' + majorOverall.underemp + '%')
+}
+
+function drawScatterDots() {
+    scSvg.select('.dots').selectAll('circle')
+        .data([...majorData].sort((a, b) => b.early - a.early), d => d.major) // big first so small sit on top
+        .join('circle')
+        .attr('class', 'dot')
+        .attr('cx', d => scX(d.unemp))
+        .attr('cy', d => scY(d.underemp))
+        .attr('r', d => scR(d.early))
+        .attr('fill', d => sectorColor(d.sector))
+        .on('mousemove', (event, d) => {
+            d3.select('#tooltip')
+                .style('display', 'block')
+                .html(`<strong>${d.major}</strong><br/>${d.sector}<br/>` +
+                    `Unemployment: ${d.unemp.toFixed(1)}%<br/>Underemployment: ${d.underemp.toFixed(1)}%<br/>` +
+                    `Early-career wage: $${d3.format(',')(d.early)}`)
+                .style('left', (event.pageX + 20) + 'px')
+                .style('top', (event.pageY - 28) + 'px')
+        })
+        .on('mouseout', () => d3.select('#tooltip').style('display', 'none'))
+        .on('click', (event, d) => {
+            pinnedMajors.has(d.major) ? pinnedMajors.delete(d.major) : pinnedMajors.add(d.major)
+            updatePinned()
+        })
+    restyleDots()
+}
+
+function setupSectorFilter() {
+    d3.select('#sectorToggle').selectAll('label')
+        .data(sectorNames, d => d)
+        .join('label')
+        .html(d => `<input type="checkbox" checked>
+                    <span class="dot" style="background:${sectorColor(d)}"></span>${d}`)
+        .select('input')
+        .on('change', function (event, d) {
+            this.checked ? activeSectors.add(d) : activeSectors.delete(d)
+            restyleDots()
+        })
+}
+
+// fade filtered-out sectors, outline pinned dots
+function restyleDots() {
+    const dots = scSvg.select('.dots').selectAll('circle')
+    dots.transition().duration(300)
+        .attr('opacity', d => activeSectors.has(d.sector) ? 0.8 : 0.06)
+        .attr('stroke', d => pinnedMajors.has(d.major) ? '#fff' : 'none')
+        .attr('stroke-width', d => pinnedMajors.has(d.major) ? 2.5 : 0)
+    dots.style('pointer-events', d => activeSectors.has(d.sector) ? 'all' : 'none')
+}
+
+function updatePinned() {
+    const pins = majorData.filter(d => pinnedMajors.has(d.major))
+
+    scSvg.select('.pin-labels').selectAll('text')
+        .data(pins, d => d.major)
+        .join('text')
+        .attr('class', 'pin-label')
+        .attr('x', d => scX(d.unemp) + scR(d.early) + 4)
+        .attr('y', d => scY(d.underemp) + 4)
+        .text(d => d.major)
+
+    d3.select('#pinnedList').selectAll('span.chip')
+        .data(pins, d => d.major)
+        .join('span')
+        .attr('class', 'chip')
+        .style('border-color', d => sectorColor(d.sector))
+        .text(d => d.major + ' ✕')
+        .on('click', (event, d) => { pinnedMajors.delete(d.major); updatePinned() })
+
+    restyleDots()
+
+    // hook for the star plot: listen for 'pinchange' to redraw it
+    window.dispatchEvent(new CustomEvent('pinchange', { detail: pins }))
+}
+
+/* ============================================================
+   PART 2b: Star plot of pinned majors
+   ============================================================ */
+
+const starW = 640, starH = 520, starR = 170
+const starAxes = [
+    { key: 'unemp',    label: 'Unemployment',      fmt: v => v.toFixed(1) + '%' },
+    { key: 'underemp', label: 'Underemployment',   fmt: v => v.toFixed(1) + '%' },
+    { key: 'early',    label: 'Early-career wage', fmt: v => '$' + d3.format(',')(v) },
+    { key: 'mid',      label: 'Mid-career wage',   fmt: v => '$' + d3.format(',')(v) },
+    { key: 'grad',     label: 'Graduate degree',   fmt: v => v.toFixed(1) + '%' }
+]
+const starAngle = i => i * 2 * Math.PI / starAxes.length   // 0 = 12 o'clock, clockwise
+let starSvg, starScale = {}
+
+function initStarPlot() {
+    starSvg = d3.select('#starPlot')
+        .append('svg')
+        .attr('viewBox', `0 0 ${starW} ${starH}`)
+        .append('g')
+        .attr('transform', `translate(${starW / 2},${starH / 2 + 10})`)
+
+    starSvg.append('g').attr('class', 'star-rings')
+    starSvg.append('g').attr('class', 'star-axes')
+    starSvg.append('g').attr('class', 'star-ref')
+    starSvg.append('g').attr('class', 'star-shapes')
+    starSvg.append('g').attr('class', 'star-verts')
+    starSvg.append('g').attr('class', 'star-labels')
+    starSvg.append('g').attr('class', 'star-legend')
+    starSvg.append('text').attr('class', 'star-empty').attr('text-anchor', 'middle')
+        .text('Pin a major in the scatterplot to see it here')
+
+    window.addEventListener('pinchange', e => drawStar(e.detail))
+}
+
+// builds scales and the static rings/axes/labels the first time data is available
+function buildStarFrame() {
+    starAxes.forEach(a => {
+        starScale[a.key] = d3.scaleLinear()
+            .domain([0, d3.max(majorData, d => d[a.key])])
+            .range([0, starR])
+    })
+
+    const ring = d3.lineRadial().curve(d3.curveLinearClosed)
+        .angle((d, i) => starAngle(i))
+    starSvg.select('.star-rings').selectAll('path')
+        .data([0.25, 0.5, 0.75, 1])
+        .join('path')
+        .attr('class', 'star-ring')
+        .attr('d', f => ring(starAxes.map(() => f * starR)))
+
+    starSvg.select('.star-axes').selectAll('line')
+        .data(starAxes)
+        .join('line')
+        .attr('class', 'star-axis')
+        .attr('x1', 0).attr('y1', 0)
+        .attr('x2', (d, i) => starR * Math.sin(starAngle(i)))
+        .attr('y2', (d, i) => -starR * Math.cos(starAngle(i)))
+
+    const labelPos = (i, pad) => [(starR + pad) * Math.sin(starAngle(i)), -(starR + pad) * Math.cos(starAngle(i))]
+    const anchor = i => {
+        const s = Math.sin(starAngle(i))
+        return Math.abs(s) < 0.1 ? 'middle' : s > 0 ? 'start' : 'end'
+    }
+    const g = starSvg.select('.star-labels')
+    g.selectAll('text.star-label')
+        .data(starAxes)
+        .join('text')
+        .attr('class', 'star-label')
+        .attr('x', (d, i) => labelPos(i, 14)[0])
+        .attr('y', (d, i) => labelPos(i, 14)[1] + (Math.cos(starAngle(i)) > 0.1 ? -4 : 4))
+        .attr('text-anchor', (d, i) => anchor(i))
+        .text(d => d.label)
+    // the value at the outer ring, so the scale is readable
+    g.selectAll('text.star-max')
+        .data(starAxes)
+        .join('text')
+        .attr('class', 'star-max')
+        .attr('x', (d, i) => labelPos(i, 14)[0])
+        .attr('y', (d, i) => labelPos(i, 14)[1] + (Math.cos(starAngle(i)) > 0.1 ? -18 : 18))
+        .attr('text-anchor', (d, i) => anchor(i))
+        .text(d => 'max ' + d.fmt(starScale[d.key].domain()[1]))
+}
+
+function starPath(d) {
+    return d3.lineRadial().curve(d3.curveLinearClosed)
+        .angle((a, i) => starAngle(i))
+        .radius(a => starScale[a.key](d[a.key]))(starAxes)
+}
+
+function highlightStar(major) {
+    const shapes = starSvg.select('.star-shapes')
+    shapes.classed('dim', major !== null)
+    shapes.selectAll('path').classed('hot', d => d.major === major)
+}
+
+function drawStar(pins) {
+    if (!majorData.length) return
+    if (!starScale.unemp) buildStarFrame()
+
+    starSvg.select('.star-empty').style('display', pins.length ? 'none' : null)
+
+    // dashed all-majors reference polygon
+    starSvg.select('.star-ref').selectAll('path')
+        .data([majorOverall])
+        .join('path')
+        .attr('class', 'star-refshape')
+        .attr('d', starPath)
+
+    // one polygon per pinned major
+        starSvg.select('.star-shapes').selectAll('path')
+            .data(pins, d => d.major)
+            .join('path')
+            .classed('star-shape', true)
+            .attr('d', starPath)
+            .attr('fill', d => sectorColor(d.sector))
+            .attr('stroke', d => sectorColor(d.sector))
+            .on('mouseenter', (event, d) => highlightStar(d.major))
+            .on('mouseleave', () => highlightStar(null))
+        // vertex dots with exact values on hover
+        const verts = pins.flatMap(d => starAxes.map((a, i) => ({ d, a, i })))
+        starSvg.select('.star-verts').selectAll('circle')
+            .data(verts, v => v.d.major + v.a.key)
+            .join('circle')
+            .attr('class', 'star-vert')
+            .attr('r', 3.5)
+            .attr('fill', v => sectorColor(v.d.sector))
+            .attr('cx', v => starScale[v.a.key](v.d[v.a.key]) * Math.sin(starAngle(v.i)))
+            .attr('cy', v => -starScale[v.a.key](v.d[v.a.key]) * Math.cos(starAngle(v.i)))
+            .on('mousemove', (event, v) => {
+                d3.select('#tooltip')
+                    .style('display', 'block')
+                    .html(`<strong>${v.d.major}</strong><br/>${v.a.label}: ${v.a.fmt(v.d[v.a.key])}`)
+                    .style('left', (event.pageX + 20) + 'px')
+                    .style('top', (event.pageY - 28) + 'px')
+            })
+            .on('mouseenter', (event, v) => highlightStar(v.d.major))
+            .on('mouseout', () => {
+            d3.select('#tooltip').style('display', 'none')
+            highlightStar(null)
+                })
+
+    // legend, top-left
+    const legend = starSvg.select('.star-legend')
+        .attr('transform', `translate(${-starW / 2 + 20},${-starH / 2 + 10})`)
+    const rows = [{ major: 'All majors', ref: true }, ...pins]
+    const row = legend.selectAll('g.legend-row')
+        .data(rows, d => d.major)
+        .join(enter => {
+            const g = enter.append('g').attr('class', 'legend-row')
+            g.append('rect').attr('width', 10).attr('height', 10).attr('y', -9)
+            g.append('text').attr('x', 16)
+            return g
+        })
+        .attr('transform', (d, i) => `translate(0,${i * 18})`)
+    row.select('rect')
+        .attr('fill', d => d.ref ? 'none' : sectorColor(d.sector))
+        .attr('stroke', d => d.ref ? '#c3c7dc' : 'none')
+        .attr('stroke-dasharray', d => d.ref ? '3 2' : null)
+    row.select('text').text(d => d.major)
+}
+
+window.addEventListener('load', () => {
+    init()
+    initScatter()
+    initStarPlot()
+    buildSectorKey()
+})

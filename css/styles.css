@@ -16,3 +16,18 @@ svg { width: 100%; height: auto; }
 #metricToggle button { background: black; color: white; border: 1px solid white; padding: 6px 12px; cursor: pointer; }
 #metricToggle button.on { background: white; color: black; }
 #metricToggle button.on::before { content: "✓ "; }
+
+#starPlot { max-width: 640px; margin: 0 auto; }
+#starPlot .star-ring { fill: none; stroke: #e9ebf7; opacity: .15; }
+#starPlot .star-axis { stroke: #e9ebf7; opacity: .25; }
+#starPlot .star-label { fill: #e9ebf7; font-size: 13px; font-weight: 600; }
+#starPlot .star-max { fill: #c3c7dc; font-size: 10px; }
+#starPlot .star-shape { fill-opacity: .22; stroke-width: 2; }
+#starPlot .star-vert { stroke: #0f1020; stroke-width: 1; }
+#starPlot .star-refshape { fill: none; stroke: #c3c7dc; stroke-dasharray: 5 4; opacity: .7; }
+#starPlot .star-empty { fill: #c3c7dc; font-size: 14px; }
+#starPlot .legend-row text { fill: #e9ebf7; font-size: 12px; }
+
+#sectorKey, #starKey { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 16px; margin: 12px 0; }
+#sectorKey .key-item, #starKey .key-item { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+#sectorKey .key-swatch, #starKey .key-swatch { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
