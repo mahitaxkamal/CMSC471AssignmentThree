@@ -54,20 +54,20 @@ const recessions = [
   {
     id: "dot",
     name: "Dot-com Recession",
-    start: new Date(2001, 2, 1),
-    end: new Date(2001, 10, 1),
+    start: new Date(2001, 3, 1),
+    end: new Date(2001, 11, 1),
   },
   {
     id: "gfc",
     name: "Great Recession",
-    start: new Date(2007, 11, 1),
-    end: new Date(2009, 5, 1),
+    start: new Date(2007, 12, 1),
+    end: new Date(2009, 6, 1),
   },
   {
     id: "covid",
     name: "COVID-19",
-    start: new Date(2020, 1, 1),
-    end: new Date(2022, 1, 1),
+    start: new Date(2020, 2, 1),
+    end: new Date(2020, 3, 1),
   },
 ];
 
