@@ -46,7 +46,25 @@
   <p>Not everyone wants the same thing from a degree. Some people care most about a high starting salary, while others might care about job security or avoiding a job that doesn't utilize their degree.</p>
   <p>Set how much each factor matters to you, and the majors are re-ranked by a weighted average of how they score on each one. Try different priorities and see how the order changes to find the major that best matches your priorities.</p>
 
-  <!-- major ranking code stuff goes here -->
+  <div id="bestFit">
+  <div id="fitControls"></div>
+
+  <div id="fitActions">
+    <button id="resetWeights">Reset weights</button>
+
+    <label for="fitCount">Show:</label>
+    <select id="fitCount">
+      <option value="10">Top 10 majors</option>
+      <option value="20">Top 20 majors</option>
+      <option value="all">All majors</option>
+    </select>
+  </div>
+
+  <p id="fitSummary"></p>
+
+  <div id="fitRanking"></div>
+
+</div>
 
   <p>Data: Federal Reserve Bank of New York, The Labor Market for Recent College Graduates. Recession dates: Wikipedia based on NBER.</p>
 
