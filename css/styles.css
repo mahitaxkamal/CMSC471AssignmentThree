@@ -1,0 +1,18 @@
+body { background: black; color: white; font-family: sans-serif; max-width: 960px; margin: 0 auto; padding: 20px; }
+
+svg text { fill: white; font-size: 12px; }
+
+.axis path, .axis line { stroke: white; }
+.grid line { stroke: #333; }
+.grid path { display: none; }
+.band { fill: white; opacity: 0.15; }
+.line { fill: none; stroke-width: 2.5; }
+#tooltip { position: absolute; padding: 8px; background: black; border: 1px solid white; pointer-events: none; font-size: 12px; }
+svg { width: 100%; height: auto; }
+.on { font-weight: bold; text-decoration: underline; }
+
+.note { font-size: 12px; font-style: italic; }
+
+#metricToggle button { background: black; color: white; border: 1px solid white; padding: 6px 12px; cursor: pointer; }
+#metricToggle button.on { background: white; color: black; }
+#metricToggle button.on::before { content: "✓ "; }
