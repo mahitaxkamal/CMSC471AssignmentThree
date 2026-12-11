@@ -67,7 +67,7 @@ const recessions = [
     id: "covid",
     name: "COVID-19",
     start: new Date(2020, 2, 1),
-    end: new Date(2020, 3, 1),
+    end: new Date(2020, 4, 1),
   },
 ];
 
