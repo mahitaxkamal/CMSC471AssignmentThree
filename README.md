@@ -54,7 +54,7 @@ No installation is needed. Open the live demo in any modern web browser: https:/
 
 ### Code Overview
 
-Our ```script.js``` file is organized into one block per part of the page. These are the functions for each of our primary visualizations
+Our ```script.js``` file is organized into one block per part of the page. These are some of the main functions for each of our primary visualizations
 
 **Time Series**
 
